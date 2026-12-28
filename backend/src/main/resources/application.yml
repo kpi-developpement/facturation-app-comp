@@ -1,0 +1,31 @@
+server:
+  port: ${SERVER_PORT:2538}
+  # localhost par défaut : l'app n'a pas de login. Mettre 0.0.0.0 pour l'ouvrir au réseau.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  compression:
+    enabled: true
+    mime-types: application/json
+
+spring:
+  application:
+    name: croisement-factures
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:facturation}
+    username: ${DB_USER:facturation}
+    password: ${DB_PASSWORD:facturation}
+    hikari:
+      maximum-pool-size: 12
+  mvc:
+    async:
+      request-timeout: 30m
+
+app:
+  # Les fichiers envoyés passent ici le temps de la lecture, puis sont supprimés.
+  depot: ${APP_DEPOT:./depot}
+  # Fichiers Excel lus en même temps. Plus = plus rapide, mais plus de mémoire.
+  lecteurs: ${APP_LECTEURS:3}
+  # Écart de montant ignoré en dessous de cette valeur (en euros).
+  tolerance: ${APP_TOLERANCE:0.01}
+  # Taille maximale d'un ZIP une fois décompressé (en Go).
+  zip-max-go: ${APP_ZIP_MAX_GO:6}
+  origines: ${APP_ORIGINES:http://localhost:2909,http://127.0.0.1:2909}

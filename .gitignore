@@ -1,0 +1,12 @@
+.env
+node_modules/
+.next/
+target/
+depot/
+*.log
+.idea/
+.vscode/
+*.iml
+donnees-test/
+next-env.d.ts
+*.tsbuildinfo
