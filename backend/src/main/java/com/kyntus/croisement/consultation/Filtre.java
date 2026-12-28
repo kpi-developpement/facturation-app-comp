@@ -16,13 +16,19 @@ public record Filtre(String q, String type, String periode, String categorie, St
             "periode", "c.periodes[1], c.eps, c.type",
             "periodeDesc", "c.periodes[1] desc, c.eps, c.type");
 
+    /** « DOUBLON » regroupe les deux sortes de doublons : même période et entre périodes. */
+    static final List<String> DOUBLONS = List.of(Categorie.DOUBLON_PERIODE.name(), Categorie.DOUBLON_FICHIER.name());
+
+    private static final Map<String, String> PREFIXES = Map.of("KYNTUS", "k", "GRINGOTTS", "g", "SYNTHESE", "s");
+
     record Requete(String sql, Map<String, Object> params) {}
 
     public Filtre {
-        if (categorie != null && !categorie.equals("ANOMALIE")
+        if (categorie != null && !categorie.equals("ANOMALIE") && !categorie.equals("DOUBLON")
                 && Arrays.stream(Categorie.values()).noneMatch(c -> c.name().equals(categorie))) {
             throw new Refus(HttpStatus.BAD_REQUEST, "Catégorie inconnue.");
         }
+        if (source != null && !PREFIXES.containsKey(source)) throw new Refus(HttpStatus.BAD_REQUEST, "Source inconnue.");
     }
 
     Filtre avecCategorie(Categorie c) {
@@ -39,8 +45,8 @@ public record Filtre(String q, String type, String periode, String categorie, St
         StringBuilder w = new StringBuilder(" where true");
         String from;
         if (parCategorie()) {
-            StringBuilder aw = new StringBuilder("categorie = :categorie");
-            p.put("categorie", categorie);
+            StringBuilder aw = new StringBuilder("categorie in (:categories)");
+            p.put("categories", categorie.equals("DOUBLON") ? DOUBLONS : List.of(categorie));
             if (source != null) {
                 aw.append(" and source = :source");
                 p.put("source", source);
@@ -52,10 +58,10 @@ public record Filtre(String q, String type, String periode, String categorie, St
             from = " from (select x.*, coalesce(enjeu, montant) as valeur, null::text as detail from croisement x) c";
             if ("ANOMALIE".equals(categorie)) w.append(" and c.anomalies <> '{}'");
             if (source != null) {
-                w.append(" and case :source when 'KYNTUS' then c.k_nb when 'GRINGOTTS' then c.g_nb else c.s_nb end > 0");
-                p.put("source", source);
+                w.append(" and c.").append(PREFIXES.get(source)).append("_nb > 0");
             }
-            if (periode != null) w.append(" and :periode = any(c.periodes)");
+            // Avec une source, la période est celle de cette source ; sinon, celle de n'importe laquelle.
+            if (periode != null) w.append(" and :periode = any(c.").append(source == null ? "" : PREFIXES.get(source) + "_").append("periodes)");
         }
         if (periode != null) p.put("periode", periode);
         if (type != null) {
@@ -75,8 +81,9 @@ public record Filtre(String q, String type, String periode, String categorie, St
     /** Un bout de numéro, ou toute une liste collée depuis Excel. */
     private void recherche(StringBuilder w, Map<String, Object> p) {
         if (q == null || q.isBlank()) return;
-        List<String> mots = Arrays.stream(q.strip().split("[\\s,;]+")).filter(m -> !m.equalsIgnoreCase("EPS")).toList();
-        List<String> chiffres = mots.stream().map(m -> m.replaceAll("\\D", "")).filter(m -> !m.isEmpty()).toList();
+        // « EPS » sert aussi de séparateur : un collage peut perdre ses retours à la ligne.
+        List<String> chiffres = Arrays.stream(q.replaceAll("(?i)EPS", " ").split("[\\s,;]+"))
+                .map(m -> m.replaceAll("\\D", "")).filter(m -> !m.isEmpty()).toList();
         if (chiffres.isEmpty()) {
             w.append(" and false");
         } else if (chiffres.size() == 1) {

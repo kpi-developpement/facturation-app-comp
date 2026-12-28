@@ -51,9 +51,10 @@ class ConsultationController {
                 select source, type, periode, sum(nb_lignes)::int as lignes, sum(total) as total
                 from feuille where active group by source, type, periode order by periode""").query(Case.class).list();
         List<CaseAnomalies> anomalies = db.sql("""
-                select categorie, source, type, p as periode, count(*)::int as nb
-                from anomalie, unnest(periodes) p where source is not null
-                group by categorie, source, type, p""").query(CaseAnomalies.class).list();
+                select case when categorie like 'DOUBLON%' then 'DOUBLON' else categorie end as categorie, source, type, p as periode,
+                       count(distinct eps)::int as nb
+                from anomalie, unnest(periodes) p where categorie in ('MANQUANT', 'DOUBLON_PERIODE', 'DOUBLON_FICHIER')
+                group by 1, source, type, p""").query(CaseAnomalies.class).list();
         List<Compte> comptes = db.sql("""
                 select categorie, count(distinct eps)::int as nb,
                        (count(distinct eps) filter (where montant <> 0))::int as avec_montant,
@@ -81,21 +82,22 @@ class ConsultationController {
                       String sStatut, int sNb, BigDecimal sTotal, String[] sPeriodes, String[] anomalies,
                       BigDecimal valeur, String detail) {}
 
-    record Page(long total, BigDecimal montant, List<Eps> lignes) {}
+    /** total = lignes du tableau ; nbEps = EPS distincts (un EPS en RACC et en SAV fait deux lignes). */
+    record Page(long total, long nbEps, BigDecimal montant, List<Eps> lignes) {}
 
-    record Somme(long total, BigDecimal montant) {}
+    record Somme(long total, long nbEps, BigDecimal montant) {}
 
     @GetMapping("/eps")
     Page liste(@ModelAttribute Filtre filtre, @RequestParam(defaultValue = "0") int page) {
         Somme s = null;
         if (page == 0) {
-            Filtre.Requete n = filtre.requete("count(*) as total, coalesce(sum(valeur), 0) as montant", false);
+            Filtre.Requete n = filtre.requete("count(*) as total, count(distinct c.eps) as nb_eps, coalesce(sum(valeur), 0) as montant", false);
             s = db.sql(n.sql()).params(n.params()).query(Somme.class).single();
         }
         Filtre.Requete r = filtre.requete(COLONNES, true);
         List<Eps> lignes = db.sql(r.sql() + " limit " + PAGE + " offset " + (long) Math.max(0, page) * PAGE)
                 .params(r.params()).query(LigneEps.MAPPER).list();
-        return new Page(s == null ? -1 : s.total, s == null ? null : s.montant, lignes);
+        return new Page(s == null ? -1 : s.total, s == null ? -1 : s.nbEps, s == null ? null : s.montant, lignes);
     }
 
     /** Une liste collée peut être trop longue pour une URL : même recherche, en POST. */
@@ -138,18 +140,22 @@ class ConsultationController {
     @GetMapping("/ecarts/frequents")
     List<EcartFrequent> frequents(@RequestParam(required = false) String type, @RequestParam(required = false) String periode) {
         return db.sql("""
-                        select paire, ecart, count(*)::int as nb from (
-                          select 'KYNTUS_SYNTHESE' as paire, k_total - s_total as ecart, type, periodes from croisement
-                          union all select 'KYNTUS_GRINGOTTS', k_total - g_total, type, periodes from croisement
-                          union all select 'GRINGOTTS_SYNTHESE', g_total - s_total, type, periodes from croisement) d
-                        where ecart <> 0 and (:type::text is null or type = :type) and (:periode::text is null or :periode = any(periodes))
-                        group by paire, ecart having count(*) > 1 order by nb desc, abs(ecart) desc limit 12""")
+                        select paire, ecart, nb from (
+                          select paire, ecart, count(*)::int as nb, row_number() over (partition by paire order by count(*) desc, abs(ecart) desc) as rang
+                          from (
+                            select 'KYNTUS_SYNTHESE' as paire, k_total - s_total as ecart, type, periodes from croisement
+                            union all select 'KYNTUS_GRINGOTTS', k_total - g_total, type, periodes from croisement
+                            union all select 'GRINGOTTS_SYNTHESE', g_total - s_total, type, periodes from croisement) d
+                          where ecart <> 0 and (:type::text is null or type = :type) and (:periode::text is null or :periode = any(periodes))
+                          group by paire, ecart having count(*) > 1) r
+                        where rang <= 4 order by nb desc, abs(ecart) desc""")
                 .param("type", type).param("periode", periode).query(EcartFrequent.class).list();
     }
 
     // ---- Export ----
 
-    @GetMapping("/export")
+    /** GET pour un lien direct, POST (formulaire) quand la recherche est une longue liste d'EPS. */
+    @RequestMapping(path = "/export", method = {RequestMethod.GET, RequestMethod.POST})
     ResponseEntity<StreamingResponseBody> exporter(@ModelAttribute Filtre filtre) {
         String nom = "croisement-" + (filtre.categorie() == null ? "complet" : filtre.categorie().toLowerCase().replace('_', '-'))
                 + "-" + LocalDate.now() + ".xlsx";

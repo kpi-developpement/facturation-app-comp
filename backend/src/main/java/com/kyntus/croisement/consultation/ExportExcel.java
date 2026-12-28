@@ -1,10 +1,12 @@
 package com.kyntus.croisement.consultation;
 
 import com.kyntus.croisement.consultation.ConsultationController.Eps;
+import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,13 +22,16 @@ class ExportExcel {
     private static final String[] TITRES = {"EPS", "Type", "Période", "Kyntus", "Kyntus périodes", "Gringotts", "Gringotts périodes",
             "Synthèse", "Synthèse périodes", "Montant concerné", "Détail"};
     private static final int[] LARGEURS = {17, 7, 20, 13, 20, 13, 20, 13, 20, 17, 80};
-    private static final int MAX = SpreadsheetMax.LIGNES;
+    private static final int MAX = SpreadsheetVersion.EXCEL2007.getLastRowIndex();
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate tx;
 
     ExportExcel(NamedParameterJdbcTemplate jdbc, TransactionTemplate tx) {
-        this.jdbc = jdbc;
+        // Un JdbcTemplate à part : le fetchSize fait lire PostgreSQL par paquets au lieu de tout charger.
+        JdbcTemplate parPaquets = new JdbcTemplate(Objects.requireNonNull(jdbc.getJdbcTemplate().getDataSource()));
+        parPaquets.setFetchSize(2000);
+        this.jdbc = new NamedParameterJdbcTemplate(parPaquets);
         this.tx = tx;
     }
 
@@ -36,8 +41,9 @@ class ExportExcel {
         try (SXSSFWorkbook wb = new SXSSFWorkbook(200)) {
             wb.setCompressTempFiles(true);
             Styles s = styles(wb);
-            List<Categorie> categories = filtre.categorie() == null || filtre.categorie().equals("ANOMALIE")
-                    ? List.of(Categorie.values()) : List.of(Categorie.valueOf(filtre.categorie()));
+            List<Categorie> categories = filtre.categorie() == null || filtre.categorie().equals("ANOMALIE") ? List.of(Categorie.values())
+                    : filtre.categorie().equals("DOUBLON") ? List.of(Categorie.DOUBLON_PERIODE, Categorie.DOUBLON_FICHIER)
+                    : List.of(Categorie.valueOf(filtre.categorie()));
             SXSSFSheet resume = wb.createSheet("Résumé");
             Map<Categorie, Integer> comptes = new LinkedHashMap<>();
             // Une transaction en lecture : tous les onglets voient le même croisement, et le curseur reste en flux.
@@ -62,7 +68,6 @@ class ExportExcel {
 
         Filtre.Requete r = filtre.avecCategorie(c).requete(ConsultationController.COLONNES, true);
         int[] n = {0};
-        jdbc.getJdbcTemplate().setFetchSize(2000);
         jdbc.query(r.sql(), r.params(), rs -> {
             if (n[0] >= MAX) return;
             Eps e = LigneEps.MAPPER.mapRow(rs, n[0]);
@@ -156,9 +161,5 @@ class ExportExcel {
         CellStyle gris = wb.createCellStyle();
         gris.setFont(g);
         return new Styles(titre, montant, rouge, gris);
-    }
-
-    private static final class SpreadsheetMax {
-        static final int LIGNES = org.apache.poi.ss.SpreadsheetVersion.EXCEL2007.getLastRowIndex();
     }
 }

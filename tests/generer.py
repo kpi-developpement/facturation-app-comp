@@ -3,10 +3,10 @@
 Fabrique un faux dossier « Projet croisement synthèses » avec la même arborescence, les mêmes noms de
 fichiers, feuilles et colonnes que le vrai, et des anomalies plantées dont on garde la liste.
 
-  python3 generer.py SORTIE [--racc 1500] [--sav 600] [--graine 7] [--gonfler]
+  python3 generer.py SORTIE [--racc 1500] [--sav 600] [--graine 7] [--gonfler 2.4]
 
 SORTIE/donnees.zip, SORTIE/dossier/ et SORTIE/attendu.json. Tout est inventé.
---gonfler remplit les feuilles annexes pour approcher la taille des vrais fichiers.
+--gonfler X remplit les feuilles annexes ; 2.4 approche la taille des vrais fichiers (19 Mo par RACC, 30 Mo par Synthèse).
 """
 import argparse, datetime as dt, json, os, random, shutil, zipfile
 from collections import defaultdict
@@ -14,7 +14,7 @@ import xlsxwriter
 
 A = argparse.ArgumentParser()
 A.add_argument("sortie"); A.add_argument("--racc", type=int, default=1500); A.add_argument("--sav", type=int, default=600)
-A.add_argument("--graine", type=int, default=7); A.add_argument("--gonfler", action="store_true")
+A.add_argument("--graine", type=int, default=7); A.add_argument("--gonfler", type=float, default=0, metavar="X")
 a = A.parse_args()
 R = random.Random(a.graine)
 
@@ -158,7 +158,7 @@ def kyntus(t, m, rel, nom):
     for i, (nf, h) in enumerate(annexes.items()):
         w = wb.add_worksheet(nf)
         for c, x in enumerate(h): w.write(0, c, x)
-        for k in range(1, (110_000 if t == "RACC" else 22_000) if a.gonfler and i == 0 else 40):
+        for k in range(1, int((110_000 if t == "RACC" else 22_000) * a.gonfler) if a.gonfler and i == 0 else 40):
             w.write(k, 0, f"EPS-{R.randint(12_000_000, 19_000_000):010d}"); w.write(k, 1, hexa()); w.write(k, 2, hexa())
     wb.close()
 
@@ -196,7 +196,7 @@ for an in ("2025", "2026"):
             totaux[f"SYNTHESE|{t}|{m}"] = [len(lignes["S", t, m]), round(sum(l["total"] for l in lignes["S", t, m]), 2)]
     if a.gonfler:
         ws = wb.add_worksheet("Feuil1")
-        for k in range(230_000): ws.write(k, 0, hexa()); ws.write(k, 1, hexa())
+        for k in range(int(180_000 * a.gonfler)): ws.write(k, 0, hexa()); ws.write(k, 1, hexa())
     wb.close()
 
 open(chemin("Synthèses", "~$Synthèse RACC & SAV 2025.xlsx"), "wb").write(b"verrou"); open(chemin("Thumbs.db"), "wb").write(b"x")

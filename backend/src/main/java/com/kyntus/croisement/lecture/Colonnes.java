@@ -114,6 +114,7 @@ public final class Colonnes {
     }
 
     static List<String> nouvelles(String source, String type, List<String> entetes) {
+        if (type == null) return List.of();
         Set<String> connues = CONNUES.getOrDefault(source + "|" + type, Set.of());
         return entetes.stream().filter(e -> !Texte.cle(e).isEmpty() && !connues.contains(Texte.cle(e))).toList();
     }

@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-facturation}
+      POSTGRES_USER: ${DB_USER:-facturation}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Copie .env.example en .env}
+    volumes: [donnees:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
+    shm_size: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-facturation} -d ${DB_NAME:-facturation}"]
+      interval: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-facturation}
+      DB_USER: ${DB_USER:-facturation}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SERVER_ADDRESS: 0.0.0.0
+      APP_ORIGINES: ${APP_ORIGINES:-http://localhost:2909,http://127.0.0.1:2909}
+      APP_LECTEURS: ${APP_LECTEURS:-3}
+      APP_TOLERANCE: ${APP_TOLERANCE:-0.01}
+      JAVA_TOOL_OPTIONS: -Xmx${JAVA_XMX:-3g}
+    ports: ["${BIND:-127.0.0.1}:2538:2538"]
+
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["${BIND:-127.0.0.1}:2909:2909"]
+
+volumes:
+  donnees:

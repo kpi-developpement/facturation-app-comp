@@ -55,7 +55,7 @@ create table ligne (
   total_gringotts  numeric(12,2),
   etat             text,
   remarque         text,
-  donnees          jsonb not null      -- la ligne complète, telle qu'elle est dans le fichier
+  donnees          json not null       -- la ligne complète ; json et pas jsonb, pour garder l'ordre des colonnes
 );
 create index on ligne (feuille_id);
 create index on ligne (eps);

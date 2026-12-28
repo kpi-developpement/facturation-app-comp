@@ -8,7 +8,7 @@ select l.eps, f.type, f.source, f.periode,
        max(l.total) as maxi,
        coalesce(sum(l.total), 0) - coalesce(max(l.total), 0) as en_trop,
        max(l.total_gringotts) as vu,
-       string_agg(coalesce(l.total::text, 'sans montant'), ' + ' order by l.total desc nulls last) as montants
+       string_agg(coalesce(replace(l.total::text, '.', ',') || ' €', 'sans montant'), ' + ' order by l.total desc nulls last) as montants
 from ligne l
 join feuille f on f.id = l.feuille_id
 where f.active
@@ -26,7 +26,7 @@ create temp table t_source on commit drop as
 select eps, type, source, sum(nb)::int as nb, max(maxi) as total, max(vu) as vu,
        array_agg(periode order by periode) as periodes,
        coalesce(sum(maxi), 0) - coalesce(max(maxi), 0) as en_trop,
-       string_agg(periode || ' : ' || coalesce(maxi::text, 'sans montant'), ', ' order by periode) as par_periode
+       string_agg(periode || ' : ' || coalesce(replace(maxi::text, '.', ',') || ' €', 'sans montant'), ', ' order by periode) as par_periode
 from t_periode
 group by eps, type, source;
 --;;
@@ -137,8 +137,8 @@ group by l.eps, f.type, f.source;
 --;;
 insert into anomalie (eps, type, categorie, source, periodes, montant, detail)
 select eps, type, 'ECART_MONTANT', null, periodes, haut - bas,
-       concat_ws(', ', 'Kyntus ' || k_total, 'Gringotts ' || g_total,
-                 case when g_total is null then 'Gringotts (recopié dans la Synthèse) ' || g_vu end, 'Synthèse ' || s_total)
+       replace(concat_ws(' ; ', 'Kyntus ' || k_total || ' €', 'Gringotts ' || g_total || ' €',
+                 case when g_total is null then 'Gringotts (recopié dans la Synthèse) ' || g_vu || ' €' end, 'Synthèse ' || s_total || ' €'), '.', ',')
 from (select c.*, greatest(k_total, coalesce(g_total, g_vu), s_total) as haut, least(k_total, coalesce(g_total, g_vu), s_total) as bas
       from t_croise c) x
 where haut - bas > :tolerance;
