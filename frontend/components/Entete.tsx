@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ecrireRecherche, lireRecherche } from "@/lib/recherche";
 
-const LIENS = [["/", "Croisement"], ["/eps", "EPS"], ["/fichiers", "Fichiers"], ["/injecter", "Injecter un dossier"]] as const;
+const LIENS = [["/", "Interventions perdues"], ["/croisement", "Croisement"], ["/eps", "EPS"], ["/fichiers", "Fichiers"], ["/injecter", "Injecter un dossier"]] as const;
 
 export function Entete() {
   const chemin = usePathname();

@@ -271,7 +271,10 @@ public class InjectionService {
 
     public void toutVider() {
         libre();
-        db.sql("truncate injection, fichier, feuille, ligne, rejet, croisement, anomalie restart identity").update();
+        tx.executeWithoutResult(t -> {
+            db.sql("truncate injection, fichier, feuille, ligne, rejet, croisement, anomalie restart identity").update();
+            db.sql("refresh materialized view intervention").update();
+        });
     }
 
     private void libre() {

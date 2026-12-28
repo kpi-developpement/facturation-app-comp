@@ -18,7 +18,7 @@ final class LigneEps {
 
     private LigneEps() {}
 
-    private static String[] liste(ResultSet rs, String colonne) throws SQLException {
+    static String[] liste(ResultSet rs, String colonne) throws SQLException {
         Array a = rs.getArray(colonne);
         return a == null ? new String[0] : (String[]) a.getArray();
     }

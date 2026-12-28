@@ -180,6 +180,47 @@ section .defile { margin-top: 0; }
 .etiquette { display: inline-block; color: var(--ton); font-size: 12.5px; font-weight: 620; font-stretch: 90%; line-height: 1.25; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; white-space: nowrap; }
 .suite { padding: 10px 16px; color: var(--second); }
 
+/* ---- Interventions perdues ---- */
+.chapeau { max-width: 92ch; }
+.perdues { display: grid; grid-template-columns: minmax(560px, 1fr) minmax(0, 1.3fr); gap: 0 28px; align-items: start; }
+.perdues > section { margin-top: 0; min-width: 0; }
+.perdues .defile { padding: 6px 0; }
+.mois { border-collapse: collapse; width: 100%; }
+.mois th, .mois td { padding: 7px 7px; text-align: left; font-weight: 400; vertical-align: middle; border-top: 1px solid var(--trait-doux); }
+.mois th:first-child { padding-left: 18px; }
+.mois td:last-child, .mois thead th:last-child { padding-right: 18px; }
+.mois .n { text-align: right; white-space: nowrap; }
+.mois thead th { border-top: 0; color: var(--second); font-size: 13px; vertical-align: bottom; line-height: 1.2; white-space: normal !important; }
+.mois tbody tr { cursor: pointer; }
+.mois tbody tr:hover { background: #f4f8fa; }
+.mois tbody tr.choisi { background: #e6eff6; }
+.mois tbody tr.choisi th { box-shadow: inset 4px 0 var(--encre); }
+.mois tbody button.lien { font-weight: 560; text-decoration: none; }
+.mois tbody tr:hover th button.lien { text-decoration: underline; }
+.mois .total td, .mois .total th { font-weight: 640; border-bottom: 1px solid var(--trait); }
+.mois .absent { cursor: default; color: var(--second); }
+.mois .perdu { color: var(--manque); font-weight: 640; font-size: 15px; }
+.mois .zero, .mois .sans-feuille { color: var(--second); font-weight: 400; }
+.mois .sans-feuille button.lien { font-weight: 400; text-decoration: underline dotted; }
+.barre { width: 17%; }
+.barre span { display: flex; height: 9px; min-width: 90px; }
+.barre i { display: block; height: 9px; }
+.b-synthese { background: var(--synthese); }
+.b-perdue { background: var(--manque); min-width: 3px; margin-left: 1px; }
+.b-sans { height: 0 !important; margin: 3px 0 0 1px; border-top: 3px dotted #9fb0b8; min-width: 3px; }
+.regles { margin-top: 14px; color: var(--second); font-size: 14px; }
+.regles summary { cursor: pointer; font-weight: 560; color: var(--encre); }
+.regles li { margin-top: 7px; max-width: 74ch; }
+.regles b { color: var(--encre); font-weight: 600; }
+.perdues .onglets { margin-bottom: 10px; }
+.perdues .grille { height: calc(100dvh - 330px); min-height: 520px; }
+.grille-interventions .rang { grid-template-columns: 132px 60px 104px minmax(170px, 1fr) minmax(170px, 1fr); min-width: 700px; }
+.retenue { flex-direction: column; align-items: flex-start !important; justify-content: center; line-height: 1.2; }
+.retenue b { font-weight: 640; }
+.retenue span { font-size: 12px; color: var(--brin); font-stretch: var(--etroit); }
+.filtres form.chercher { margin-left: 0; }
+.chercher input { width: 230px; }
+
 /* ---- Fiche d'un EPS ---- */
 .fiche { position: fixed; inset: 0 0 0 auto; width: min(660px, 100vw); z-index: 10; background: var(--papier); overflow-y: auto; padding: 0 26px 40px; box-shadow: -12px 0 40px rgb(14 37 48 / .18); animation: entrer .18s ease-out; }
 @keyframes entrer { from { transform: translateX(36px); opacity: 0; } }
@@ -240,6 +281,9 @@ progress::-moz-progress-bar { background: var(--synthese); }
   main { padding: 20px 16px; }
   .grille { height: 70dvh; }
   .filtres form { margin-left: 0; }
+}
+@media (max-width: 1280px) {
+  .perdues { grid-template-columns: minmax(0, 1fr); gap: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }

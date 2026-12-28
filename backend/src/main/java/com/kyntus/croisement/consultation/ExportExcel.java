@@ -22,7 +22,7 @@ class ExportExcel {
     private static final String[] TITRES = {"EPS", "Type", "Période", "Kyntus", "Kyntus périodes", "Gringotts", "Gringotts périodes",
             "Synthèse", "Synthèse périodes", "Montant concerné", "Détail"};
     private static final int[] LARGEURS = {17, 7, 20, 13, 20, 13, 20, 13, 20, 17, 80};
-    private static final int MAX = SpreadsheetVersion.EXCEL2007.getLastRowIndex();
+    static final int MAX = SpreadsheetVersion.EXCEL2007.getLastRowIndex();
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -35,7 +35,7 @@ class ExportExcel {
         this.tx = tx;
     }
 
-    private record Styles(CellStyle titre, CellStyle montant, CellStyle rouge, CellStyle gris) {}
+    record Styles(CellStyle titre, CellStyle montant, CellStyle rouge, CellStyle gris) {}
 
     void ecrire(Filtre filtre, OutputStream out) throws IOException {
         try (SXSSFWorkbook wb = new SXSSFWorkbook(200)) {
@@ -105,7 +105,7 @@ class ExportExcel {
         l.createCell(col + 1).setCellValue(String.join(", ", periodes));
     }
 
-    private static void montant(Cell c, Styles s, BigDecimal v) {
+    static void montant(Cell c, Styles s, BigDecimal v) {
         if (v == null) return;
         c.setCellValue(v.doubleValue());
         c.setCellStyle(s.montant);
@@ -140,7 +140,7 @@ class ExportExcel {
         f.createRow(n).createCell(0).setCellValue(filtres.isEmpty() ? "Aucun filtre" : "Filtres : " + String.join(", ", filtres));
     }
 
-    private static Styles styles(Workbook wb) {
+    static Styles styles(Workbook wb) {
         Font gras = wb.createFont();
         gras.setBold(true);
         CellStyle titre = wb.createCellStyle();

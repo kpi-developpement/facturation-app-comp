@@ -1,28 +1,20 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { BoutonExport } from "@/components/BoutonExport";
 import { FicheEps } from "@/components/FicheEps";
 import { TableEps, type FiltreEps } from "@/components/TableEps";
-import { api, base } from "@/lib/api";
+import { api } from "@/lib/api";
 import { etendue, nombre, NOM_SOURCE, SOURCES } from "@/lib/format";
 import { lireRecherche, numeros } from "@/lib/recherche";
 import type { Tableau } from "@/lib/types";
+import { useFiltres } from "@/lib/useFiltres";
 
 const CLES = ["q", "type", "periode", "categorie", "source", "avecMontant", "montantMin", "tri"] as const;
 
-/** Les filtres vivent dans l'URL : un lien envoyé à un collègue rouvre la même liste. */
 export default function ListeEps() {
-  const params = useSearchParams();
-  const router = useRouter();
-  const fiche = params.get("fiche");
+  const { f, fiche, changer } = useFiltres(CLES);
   const { data: t } = useQuery({ queryKey: ["tableau"], queryFn: () => api<Tableau>("GET", "/api/tableau") });
-
-  const lu = CLES.map((k) => params.get(k) ?? "").join("\u0000");
-  const f = useMemo(() => {
-    const v = lu.split("\u0000");
-    return Object.fromEntries(CLES.map((k, i) => [k, v[i]])) as Record<(typeof CLES)[number], string>;
-  }, [lu]);
   const cat = f.categorie || "ANOMALIE";
   const filtre: FiltreEps = useMemo(() => {
     const r: FiltreEps = {};
@@ -31,12 +23,6 @@ export default function ListeEps() {
     if (cat === "TOUS") delete r.categorie; else r.categorie = cat;
     return r;
   }, [f, cat]);
-
-  function changer(c: Partial<Record<(typeof CLES)[number] | "fiche", string>>) {
-    const p = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(c)) if (v) p.set(k, v); else p.delete(k);
-    router.replace(`/eps?${p}`, { scroll: false });
-  }
 
   const onglets: [string, string, number | undefined][] = [
     ["ANOMALIE", "Toutes les anomalies", t && t.nbEps - t.nbEpsPropres],
@@ -83,10 +69,7 @@ export default function ListeEps() {
         <label className="coche"><input type="checkbox" checked={f.avecMontant === "true"} onChange={(e) => changer({ avecMontant: e.target.checked ? "true" : "" })} />Masquer les lignes à 0 €</label>
         {actifs && <button type="button" onClick={() => changer({ q: "", type: "", periode: "", source: "", avecMontant: "", montantMin: "" })}>Enlever les filtres</button>}
         {cat !== "TOUS" && (
-          <form method="post" action={`${base()}/api/export`}>
-            {Object.entries(filtre).filter(([k]) => k !== "tri").map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-            <button type="submit" className="bouton">Exporter en Excel</button>
-          </form>
+          <BoutonExport chemin="/api/export" filtre={Object.fromEntries(Object.entries(filtre).filter(([k]) => k !== "tri"))} />
         )}
       </div>
       {f.q && <p className="cherche">Recherche : {resumer(filtre.q ?? "")}</p>}

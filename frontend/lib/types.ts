@@ -50,3 +50,17 @@ export type DetailInjection = {
   fichiers: Fichier[];
   feuilles: Feuille[];
 };
+
+/** Ce que Gringotts sait d'une intervention Technow. */
+export type EtatGringotts = "TROUVE" | "ABSENT" | "SANS_FICHIER";
+export type StatutIntervention = "PERDUE" | "SANS_SYNTHESE";
+export type Mois = {
+  periode: string; technow: number; dansSynthese: number; perdues: number; perduesZero: number; montantPerdu: number;
+  sansSynthese: number; montantSansSynthese: number;
+};
+export type Comparaison = { vide: boolean; mois: Mois[]; perdues: { gringotts: EtatGringotts; nb: number; montant: number }[] };
+export type Intervention = {
+  eps: string; types: TypeInter[]; periode: string; origine: "GRINGOTTS" | "TECHNOW"; statut: StatutIntervention; gringotts: EtatGringotts;
+  kNb: number; kTotal: number | null; kPeriodes: string[]; gTotal: number | null; gPeriodes: string[];
+};
+export type PageInterventions = { total: number; montant: number | null; lignes: Intervention[] };

@@ -168,3 +168,9 @@ left join (select eps, type, array_agg(distinct categorie order by categorie) as
 analyze croisement;
 --;;
 analyze anomalie;
+--;;
+
+-- 7. La page « Interventions perdues » (définie dans V2__interventions_perdues.sql) -------------
+refresh materialized view intervention;
+--;;
+analyze intervention;

@@ -7,7 +7,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { Providers } from "@/app/providers";
-import Croisement from "@/app/page";
+import Perdues from "@/app/page";
+import Croisement from "@/app/croisement/page";
 import ListeEps from "@/app/eps/page";
 import Fichiers from "@/app/fichiers/page";
 import Injecter from "@/app/injecter/page";
@@ -46,8 +47,11 @@ describe.skipIf(!JEU)("écrans", { timeout: 60_000 }, () => {
   });
   afterEach(cleanup);
 
-  test("base vide : l'accueil propose d'injecter", async () => {
-    ouvrir("/", Croisement);
+  test("base vide : les deux premières pages proposent d'injecter", async () => {
+    ouvrir("/", Perdues);
+    await screen.findByText("Aucune facture Technow injectée pour l’instant");
+    cleanup();
+    ouvrir("/croisement", Croisement);
     await screen.findByText("Aucune facture injectée pour l’instant");
   });
 
@@ -63,10 +67,55 @@ describe.skipIf(!JEU)("écrans", { timeout: 60_000 }, () => {
     await attendre(() => expect(nav.va).toContain("/"));
   });
 
-  test("l'accueil montre les anomalies plantées", async () => {
-    const c = ouvrir("/", Croisement);
+  type Attendue = [string, string, string, string, number | null, string[]];
+  const interventions = () => Object.entries(attendu.interventions as Record<string, Attendue>);
+
+  test("interventions perdues : le titre, les mois et la liste donnent les nombres plantés", async () => {
+    const perdues = interventions().filter(([, i]) => i[0] === "PERDUE");
+    const c = ouvrir("/", Perdues);
+    const titre = await screen.findByRole("heading", { level: 1 });
+    expect(titre.textContent).toContain(`${nombre(perdues.length)} interventions perdues`);
+    await screen.findAllByRole("button", { name: /^EPS-/ });
+    expect(document.querySelector(".compte")!.textContent).toContain(`Perdues : ${nombre(perdues.length)} interventions`);
+    garder("perdues", c);
+
+    const mars = perdues.filter(([, i]) => i[1] === "2026-M03").length;
+    const ligne = screen.getByRole("button", { name: "2026-M03" }).closest("tr")!;
+    expect(ligne.querySelector(".perdu")!.textContent).toBe(String(mars));
+    fireEvent.click(ligne);
+    expect(nav.va.at(-1)).toBe("/?periode=2026-M03");
+    cleanup();
+    ouvrir("/?periode=2026-M03", Perdues);
+    await attendre(() => expect(document.querySelector(".compte")!.textContent).toContain(`Perdues en 2026-M03 : ${mars} interventions`));
+  });
+
+  test("un EPS sans période Gringotts montre celle de Technow, et dit pourquoi", async () => {
+    const cas = Object.entries(attendu.cas as Record<string, string[]>);
+    const eps = (nom: string) => cas.find(([, c]) => c[0] === nom)![0];
+    for (const [nom, textes] of [
+      ["absent de Gringotts", ["2026-M07", "selon Technow", "Absent de Gringotts"]],
+      ["SAV sans fichier Gringotts", ["2026-M02", "selon Technow", "Pas de fichier"]],
+      ["Gringotts dans un autre mois", ["2026-M04", "selon Gringotts"]],
+      ["Gringotts dans deux mois", ["2026-M02", "selon Gringotts", "2026-M02, 2026-M05"]],
+    ] as [string, string[]][]) {
+      ouvrir(`/?q=${eps(nom)}`, Perdues);
+      const ligne = (await screen.findByRole("button", { name: eps(nom) })).closest("[role=row]")!;
+      for (const t of textes) expect(ligne.textContent).toContain(t);
+      cleanup();
+    }
+  });
+
+  test("les mois sans feuille de Synthèse ont leur propre liste", async () => {
+    const n = interventions().filter(([, i]) => i[0] === "SANS_SYNTHESE").length;
+    const c = ouvrir("/?statut=SANS_SYNTHESE", Perdues);
+    await attendre(() => expect(document.querySelector(".compte")!.textContent).toContain(`Sans feuille de Synthèse : ${nombre(n)} interventions`));
+    garder("sans-synthese", c);
+  });
+
+  test("le croisement montre les anomalies plantées", async () => {
+    const c = ouvrir("/croisement", Croisement);
     const ligne = (await screen.findByRole("link", { name: "Manquants" })).closest("tr")!;
-    expect(ligne.textContent).toContain(nombre(attendu.anomalies.MANQUANT.length));
+    expect(ligne.textContent).toContain(nombre(new Set(attendu.anomalies.MANQUANT.map((a: string[]) => a[0])).size));
     await screen.findByText("Écarts qui reviennent");
     garder("accueil", c);
   });

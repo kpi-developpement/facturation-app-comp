@@ -27,7 +27,8 @@ DOSSIER_RACC = {"2026-M01": "01 - JANVIER 2026", "2026-M02": "02 - FEVRIER 2026"
 DOSSIER_SAV = {"2025-M09": "2025/M9", "2025-M10": "2025/SAV M10", "2025-M11": "2025/SAV M11", "2025-M12": "2025/SAV M12",
     **{f"2026-M{m:02d}": f"2026/SAV M{m:02d}-2026" for m in range(1, 11)}}
 FICHIERS = {("K", "RACC"): set(DOSSIER_RACC), ("K", "SAV"): set(DOSSIER_SAV), ("G", "RACC"): set(MOIS), ("G", "SAV"): set(),
-            ("S", "RACC"): set(MOIS), ("S", "SAV"): set(MOIS)}
+            # des mois sans feuille de Synthèse : un EPS absent n'y est pas « perdu »
+            ("S", "RACC"): set(MOIS) - {"2025-M10", "2026-M10"}, ("S", "SAV"): set(MOIS) - {"2026-M10"}}
 NOMS = {"K": "KYNTUS", "G": "GRINGOTTS", "S": "SYNTHESE"}
 
 lignes = defaultdict(list)          # (source, type, mois) -> [ligne]
@@ -102,6 +103,35 @@ for t, m, r in (("RACC", "2025-M09", "Inter déjà présente dans le fichier val
 for m in ("2025-M07", "2025-M08"):
     for _ in range(3):
         e, p = eps_neuf(), prix("SAV"); poser("S", "SAV", m, e, p, vu=round(p["total"] + 19, 2)); plante("ECART_MONTANT", e, "SAV", None)
+
+# ------------------------------------------- Technow contre Synthèse
+# Chaque cas écrit à la main ce que la page doit dire : statut, période, origine de la période, Gringotts.
+cas = {}
+def technow(nom, poses, statut, periode, origine, gringotts, anomalies, n=3, montant=None):
+    for i in range(n):
+        e, p = eps_neuf(), ZERO if montant == 0 else prix(poses[0][1])
+        for s, t, m in poses: assert poser(s, t, m, e, p), (nom, s, t, m)
+        cas[e] = [nom, statut, periode, origine, gringotts]
+        for cat, t, s in anomalies: plante(cat, e, t, s)
+technow("Gringotts dans un autre mois", [("K", "RACC", "2026-M03"), ("G", "RACC", "2026-M04")], "PERDUE", "2026-M04", "GRINGOTTS", "TROUVE",
+        [("MANQUANT", "RACC", "S"), ("PERIODE_DECALEE", "RACC", None)])
+technow("Gringotts dans deux mois", [("K", "RACC", "2026-M02"), ("G", "RACC", "2026-M02"), ("G", "RACC", "2026-M05")], "PERDUE", "2026-M02", "GRINGOTTS", "TROUVE",
+        [("MANQUANT", "RACC", "S"), ("DOUBLON_PERIODE", "RACC", "G")])
+technow("absent de Gringotts", [("K", "RACC", "2026-M07")], "PERDUE", "2026-M07", "TECHNOW", "ABSENT", [("MANQUANT", "RACC", "S"), ("MANQUANT", "RACC", "G")])
+technow("absent de Gringotts, à 0 €", [("K", "RACC", "2026-M07")], "PERDUE", "2026-M07", "TECHNOW", "ABSENT", [("MANQUANT", "RACC", "S"), ("MANQUANT", "RACC", "G")], montant=0)
+technow("SAV sans fichier Gringotts", [("K", "SAV", "2026-M02")], "PERDUE", "2026-M02", "TECHNOW", "SANS_FICHIER", [("MANQUANT", "SAV", "S")])
+technow("SAV fait deux mois de suite", [("K", "SAV", "2026-M03"), ("K", "SAV", "2026-M04")], "PERDUE", "2026-M03", "TECHNOW", "SANS_FICHIER", [("MANQUANT", "SAV", "S"), ("DOUBLON_PERIODE", "SAV", "K")])
+technow("mois sans Synthèse, SAV", [("K", "SAV", "2026-M10")], "SANS_SYNTHESE", "2026-M10", "TECHNOW", "SANS_FICHIER", [])
+technow("mois sans Synthèse, RACC", [("K", "RACC", "2025-M10"), ("G", "RACC", "2025-M10")], "SANS_SYNTHESE", "2025-M10", "GRINGOTTS", "TROUVE", [])
+technow("Gringotts dans un mois sans Synthèse", [("K", "RACC", "2026-M09"), ("G", "RACC", "2026-M10")], "SANS_SYNTHESE", "2026-M10", "GRINGOTTS", "TROUVE",
+        [("PERIODE_DECALEE", "RACC", None)])
+technow("deux mois Gringotts, le deuxième a une Synthèse", [("K", "RACC", "2025-M10"), ("G", "RACC", "2025-M10"), ("G", "RACC", "2025-M11")], "PERDUE", "2025-M11", "GRINGOTTS", "TROUVE",
+        [("DOUBLON_PERIODE", "RACC", "G")])
+technow("payé dans un autre mois", [("K", "RACC", "2025-M12"), ("G", "RACC", "2025-M12"), ("S", "RACC", "2026-M02")], "DANS_SYNTHESE", "2025-M12", "GRINGOTTS", "TROUVE", [("PERIODE_DECALEE", "RACC", None)])
+technow("payé côté SAV", [("K", "RACC", "2026-M01"), ("G", "RACC", "2026-M01"), ("S", "SAV", "2026-M01")], "DANS_SYNTHESE", "2026-M01", "GRINGOTTS", "TROUVE",
+        [("RACC_ET_SAV", "RACC", None), ("RACC_ET_SAV", "SAV", None)])
+technow("fait en RACC et en SAV", [("K", "RACC", "2026-M05"), ("G", "RACC", "2026-M05"), ("K", "SAV", "2026-M05")], "PERDUE", "2026-M05", "GRINGOTTS", "TROUVE",
+        [("MANQUANT", "RACC", "S"), ("MANQUANT", "SAV", "S"), ("RACC_ET_SAV", "RACC", None), ("RACC_ET_SAV", "SAV", None)])
 for l in lignes.values(): R.shuffle(l)
 
 # ---------------------------------------------------------------- écriture
@@ -115,7 +145,7 @@ NOTES = ["PLP OK , Prise existante fonctionnelle  E1", "RACC complet OK", "#CL23
 
 K_RACC = "CODE_INTER Coeff_jour CODE_TECH CODE_PARTENAIRE REF_PARTENAIRE REF_PTO_CRINST VILLE CODE_POSTAL DEPARTEMENT MODELE_INTER NOTES_DIAGNOSTICS DATE_RDV ETAT CODE_RESULTAT INTERNET_STATUS PHONE_STATUS TV_STATUS PTO_INSTALLED PTO_INSTALLED_TIC CATEG_RACC_LOGMNT_REAL CATEG_RACC_LOGMNT_REAL_TIC TYPE_EMPLCMNT_PM_REAL Coeff_zone SERVICE_SUPPLEMENTAIRE LIBELLE OI ZTD_ZMD GOULOTTES_EN_METRE PRIX_HT_GOULOTTE ETH_EN_METRE PRIX_HT_ETH INSTALLATION MES MATERIEL SUPPORT LOGISTIQUE DEPLACEMENT TOTAL REPETEUR DIAGWIFI TVC PREAPPEL DEVIS".split() + ["DATE S S"]
 K_SAV = ["SAV ISC", "MC", "Nb MC"] + "CODE_INTER NB_FIBRE CODE_TECH NOM_TECH PRENOM_TECH CODE_PARTENAIRE REF_PARTENAIRE VILLE CODE_POSTAL DEPARTEMENT MODELE_INTER NOTES_DIAGNOSTICS DATE_RDV ETAT CODE_RESULTAT CODE_RESULTAT_TIC INTERNET_STATUS PHONE_STATUS TV_STATUS PTO_INSTALLED CAT_RACC_LOGEMENT_REALISE CAT_RACC_LOGEMENT_REALISE_TIC TYPE_EMPLCT_PM_REALISE NBR_CHAMBRE CHAMBRE_SC SERVICE_SUPPLEMENTAIRE LIBELLE OI ZTD_ZMD GOULOTTES_EN_METRE PRIX_HT_GOULOTTE ETH_EN_METRE PRIX_HT_ETH INSTALLATION MES MATERIEL SUPPORT LOGISTIQUE DEPLACEMENT TOTAL".split() + ["Non facturable", "SAV MC", "P_PBO_photo_nacelle"]
-rejets = 0; sans_montant = 0; totaux = {}
+rejets = 0; sans_montant = 0; totaux = {}; sans_total = []
 
 def ecrire_ligne(ws, n, cols, v):
     for c, h in enumerate(cols):
@@ -148,7 +178,7 @@ def kyntus(t, m, rel, nom):
     # une ligne de total en bas, une saisie qui n'est pas un EPS, un EPS dont le total est #N/A
     s = round(sum(l["total"] for l in lignes["K", t, m]), 2); totaux[f"KYNTUS|{t}|{m}"] = [len(lignes["K", t, m]) + 1, s]
     ecrire_ligne(ws, n + 1, cols, {"CODE_INTER": "A VERIFIER", "TOTAL": 50}); ecrire_ligne(ws, n + 3, cols, {"TOTAL": s}); rejets += 2
-    e = eps_neuf(); ecrire_ligne(ws, n + 2, cols, {"CODE_INTER": e, "TOTAL": ("=NA()", "#N/A"), "DATE_RDV": f"{m[:4]}-{m[6:]}-02"}); sans_montant += 1
+    e = eps_neuf(); ecrire_ligne(ws, n + 2, cols, {"CODE_INTER": e, "TOTAL": ("=NA()", "#N/A"), "DATE_RDV": f"{m[:4]}-{m[6:]}-02"}); sans_montant += 1; sans_total.append((e, t, m))
     for x in "GS":
         if ok(x, t, m): poser(x, t, m, e, ZERO)
     annexes = {"MES": ["CODE_INTER", "DIAG WIFI", "MAT LIV", "MT", "CODE_INTER"], "TVC": ["Intervention", "Col_2", "Durée", "CODE_INTER", "TVC"],
@@ -175,7 +205,7 @@ for m in MOIS:
 for an in ("2025", "2026"):
     wb = xlsxwriter.Workbook(chemin("Synthèses", f"Synthèse RACC & SAV {an}.xlsx")); jour = wb.add_format({"num_format": "dd/mm/yyyy"})
     for t in ("RACC", "SAV"):
-        for m in (x for x in MOIS if x.startswith(an)):
+        for m in (x for x in MOIS if x.startswith(an) and ok("S", t, x)):
             vieux = m in ("2025-M07", "2025-M08")
             if t == "RACC":
                 cols = ([] if m in ("2025-M09", "2025-M10", "2025-M11") else ["CODE_FACTURE"]) + "ID_INTER INSTALLATEUR PERIODE DATE_RDV TYPE_INTER_VALIDE TYPE_RACC_VALIDE FLAG_COMPLEXE_VALIDE INSTALLATION_VALIDE MATERIEL_VALIDE DEPLACEMENT_VALIDE MES_VALIDE SUPPORT_VALIDE LOGISTIQUE_VALIDE GOULOTTES_VALIDE TOTAL_VALIDE".split()
@@ -210,7 +240,26 @@ for nom, cls in (("donnees.zip", zipfile.ZipInfo), ("donnees-cp850.zip", Cp850))
                 p = os.path.join(d, f); i = cls(os.path.relpath(p, racine)); i.compress_type = zipfile.ZIP_DEFLATED
                 with open(p, "rb") as src: z.writestr(i, src.read())
 
-tout = {l["eps"] for ls in lignes.values() for l in ls}
-json.dump(dict(anomalies=attendu, totaux=totaux, rejets=rejets, sans_montant=sans_montant, nb_eps=len(tout),
+# La même règle que V2__interventions_perdues.sql, récrite ici EPS par EPS, pour comparer deux calculs séparés.
+def interventions():
+    ou = defaultdict(lambda: defaultdict(set)); total = {}
+    for (s, t, m), ls in lignes.items():
+        for l in ls:
+            ou[l["eps"]][s].add((m, t))
+            if s == "K": total[l["eps"]] = max(total.get(l["eps"], l["total"]), l["total"])
+    for e, t, m in sans_total: ou[e]["K"].add((m, t)); total[e] = None
+    r = {}
+    for e, x in ou.items():
+        if not x["K"]: continue
+        choix = sorted(x["G"] or x["K"]); avec = [c for c in choix if ok("S", c[1], c[0])]
+        m = (avec or choix)[0][0]
+        r[e] = ["DANS_SYNTHESE" if x["S"] else "PERDUE" if avec else "SANS_SYNTHESE", m, "GRINGOTTS" if x["G"] else "TECHNOW",
+                "TROUVE" if x["G"] else "ABSENT" if all(ok("G", t, k) for k, t in x["K"]) else "SANS_FICHIER", total[e], sorted({t for _, t in x["K"]})]
+    return r
+inter = interventions()
+for e, (nom, *dit) in cas.items(): assert inter[e][:4] == dit, (nom, inter[e], dit)
+
+tout = {l["eps"] for ls in lignes.values() for l in ls} | {e for e, _, _ in sans_total}
+json.dump(dict(anomalies=attendu, interventions=inter, cas=cas, totaux=totaux, rejets=rejets, sans_montant=sans_montant, nb_eps=len(tout),
                nb_lignes=sum(v[0] for v in totaux.values())), open(os.path.join(a.sortie, "attendu.json"), "w"), indent=1)
 print({k: len(v) for k, v in attendu.items()}, "eps", len(tout), "lignes", sum(v[0] for v in totaux.values()))

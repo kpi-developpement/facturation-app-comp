@@ -73,25 +73,8 @@ public record Filtre(String q, String type, String periode, String categorie, St
             w.append(" and abs(valeur) >= :montantMin");
             p.put("montantMin", montantMin);
         }
-        recherche(w, p);
+        Recherche.ajouter(q, "c.eps", w, p);
         String ordre = trier ? " order by " + TRIS.getOrDefault(tri == null ? "enjeu" : tri, TRIS.get("enjeu")) : "";
         return new Requete("select " + selection + from + w + ordre, p);
-    }
-
-    /** Un bout de numéro, ou toute une liste collée depuis Excel. */
-    private void recherche(StringBuilder w, Map<String, Object> p) {
-        if (q == null || q.isBlank()) return;
-        // « EPS » sert aussi de séparateur : un collage peut perdre ses retours à la ligne.
-        List<String> chiffres = Arrays.stream(q.replaceAll("(?i)EPS", " ").split("[\\s,;]+"))
-                .map(m -> m.replaceAll("\\D", "")).filter(m -> !m.isEmpty()).toList();
-        if (chiffres.isEmpty()) {
-            w.append(" and false");
-        } else if (chiffres.size() == 1) {
-            w.append(" and c.eps like :q");
-            p.put("q", "%" + chiffres.get(0) + "%");
-        } else {
-            w.append(" and c.eps in (:liste)");
-            p.put("liste", chiffres.stream().limit(5000).map(c -> "EPS-" + "0".repeat(Math.max(0, 10 - c.length())) + c).toList());
-        }
     }
 }
