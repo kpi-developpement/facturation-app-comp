@@ -23,12 +23,13 @@ import java.util.List;
 /** Ce que montre la page : la comparaison par mois, puis la liste, avec les mêmes filtres. */
 @Component
 class ExportInterventions {
-    private static final String[] TITRES_MOIS = {"Période", "Technow", "Dans la Synthèse", "Perdues", "dont à 0 €", "Montant perdu",
+    private static final String[] TITRES_MOIS = {"Période", "Technow", "Montant Technow", "RAS (Dans la Synthèse)", "Montant Synthèse",
+            "Perdues", "dont chez Gringotts", "dont ni Synthèse ni Gringotts", "dont à 0 €", "Montant perdu",
             "Sans feuille de Synthèse", "Montant sans feuille de Synthèse"};
-    private static final int[] LARGEURS_MOIS = {12, 11, 17, 11, 11, 16, 24, 32};
-    private static final String[] TITRES = {"EPS", "Type", "Période", "Période selon", "Périodes Gringotts", "Montant Gringotts",
-            "Périodes Technow", "Montant Technow"};
-    private static final int[] LARGEURS = {17, 11, 12, 15, 26, 18, 26, 18};
+    private static final int[] LARGEURS_MOIS = {12, 11, 18, 22, 18, 11, 19, 27, 11, 16, 24, 32};
+    private static final String[] TITRES = {"EPS", "Type", "Diagnostic", "Période", "Période selon", "Périodes Synthèse", "Montant Synthèse",
+            "Périodes Gringotts", "Montant Gringotts", "Périodes Technow", "Montant Technow"};
+    private static final int[] LARGEURS = {17, 11, 30, 12, 15, 22, 18, 26, 18, 26, 18};
 
     private final JdbcClient db;
     private final NamedParameterJdbcTemplate flux;
@@ -58,11 +59,19 @@ class ExportInterventions {
         titres(f, s, TITRES_MOIS, LARGEURS_MOIS);
         int n = 1;
         for (Mois m : mois) {
-            nombres(f.createRow(n++), s, m.periode(), m.technow(), m.dansSynthese(), m.perdues(), m.perduesZero(), m.montantPerdu(),
+            nombres(f.createRow(n++), s, m.periode(), m.technow(), m.montantTechnow(), m.dansSynthese(), m.montantSynthese(),
+                    m.perdues(), m.perduesGringotts(), m.perduesNiSyntheseNiGringotts(), m.perduesZero(), m.montantPerdu(),
                     m.sansSynthese(), m.montantSansSynthese());
         }
-        nombres(f.createRow(n), s, "Total", mois.stream().mapToInt(Mois::technow).sum(), mois.stream().mapToInt(Mois::dansSynthese).sum(),
-                mois.stream().mapToInt(Mois::perdues).sum(), mois.stream().mapToInt(Mois::perduesZero).sum(),
+        nombres(f.createRow(n), s, "Total",
+                mois.stream().mapToInt(Mois::technow).sum(),
+                mois.stream().map(Mois::montantTechnow).reduce(BigDecimal.ZERO, BigDecimal::add),
+                mois.stream().mapToInt(Mois::dansSynthese).sum(),
+                mois.stream().map(Mois::montantSynthese).reduce(BigDecimal.ZERO, BigDecimal::add),
+                mois.stream().mapToInt(Mois::perdues).sum(),
+                mois.stream().mapToInt(Mois::perduesGringotts).sum(),
+                mois.stream().mapToInt(Mois::perduesNiSyntheseNiGringotts).sum(),
+                mois.stream().mapToInt(Mois::perduesZero).sum(),
                 mois.stream().map(Mois::montantPerdu).reduce(BigDecimal.ZERO, BigDecimal::add),
                 mois.stream().mapToInt(Mois::sansSynthese).sum(),
                 mois.stream().map(Mois::montantSansSynthese).reduce(BigDecimal.ZERO, BigDecimal::add));
@@ -78,8 +87,22 @@ class ExportInterventions {
         }
     }
 
+    private static String diagnostic(Intervention e) {
+        if ("DANS_SYNTHESE".equals(e.statut())) return "RAS - Payé dans Synthèse";
+        if ("SANS_SYNTHESE".equals(e.statut())) return "Mois sans feuille Synthèse";
+        if ("TROUVE".equals(e.gringotts())) return "Absent Synthèse - Localisé Gringotts";
+        if ("ABSENT".equals(e.gringotts())) return "Introuvable - Ni Synthèse ni Gringotts";
+        return "Absent Synthèse - Sans fichier Gringotts";
+    }
+
     private void liste(SXSSFWorkbook wb, Styles s, FiltreInterventions filtre) {
-        SXSSFSheet f = wb.createSheet(filtre.statut().equals("PERDUE") ? "Interventions perdues" : "Sans feuille de Synthèse");
+        String nomFeuille = switch (filtre.statut()) {
+            case "DANS_SYNTHESE" -> "RAS - Dans la Synthèse";
+            case "SANS_SYNTHESE" -> "Sans feuille de Synthèse";
+            case "TOUT" -> "Toutes les interventions";
+            default -> "Interventions perdues";
+        };
+        SXSSFSheet f = wb.createSheet(nomFeuille);
         titres(f, s, TITRES, LARGEURS);
         FiltreInterventions.Where w = filtre.liste();
         int[] n = {0};
@@ -89,18 +112,23 @@ class ExportInterventions {
             Row l = f.createRow(++n[0]);
             l.createCell(0).setCellValue(e.eps());
             l.createCell(1).setCellValue(String.join(", ", e.types()));
-            l.createCell(2).setCellValue(e.periode());
-            l.createCell(3).setCellValue(e.origine().equals("GRINGOTTS") ? "Gringotts" : "Technow");
-            Cell g = l.createCell(4);
+            l.createCell(2).setCellValue(diagnostic(e));
+            l.createCell(3).setCellValue(e.periode());
+            l.createCell(4).setCellValue(e.origine().equals("GRINGOTTS") ? "Gringotts" : "Technow");
+            Cell cs = l.createCell(5);
+            if (e.sPeriodes().length > 0) cs.setCellValue(String.join(", ", e.sPeriodes()));
+            else { cs.setCellValue("absent de Synthèse"); cs.setCellStyle(s.gris()); }
+            ExportExcel.montant(l.createCell(6), s, e.sTotal());
+            Cell g = l.createCell(7);
             if (e.gringotts().equals("TROUVE")) {
                 g.setCellValue(String.join(", ", e.gPeriodes()));
             } else {
                 g.setCellValue(e.gringotts().equals("ABSENT") ? "absent de Gringotts" : "pas de fichier Gringotts");
                 g.setCellStyle(s.gris());
             }
-            ExportExcel.montant(l.createCell(5), s, e.gTotal());
-            l.createCell(6).setCellValue(String.join(", ", e.kPeriodes()));
-            ExportExcel.montant(l.createCell(7), s, e.kTotal());
+            ExportExcel.montant(l.createCell(8), s, e.gTotal());
+            l.createCell(9).setCellValue(String.join(", ", e.kPeriodes()));
+            ExportExcel.montant(l.createCell(10), s, e.kTotal());
         });
         f.setAutoFilter(new CellRangeAddress(0, Math.max(n[0], 1), 0, TITRES.length - 1));
     }

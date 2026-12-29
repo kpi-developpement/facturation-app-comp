@@ -20,8 +20,8 @@ public record FiltreInterventions(String q, String type, String statut, String p
 
     public FiltreInterventions {
         verifier(type, List.of("RACC", "SAV"));
-        verifier(statut, List.of("PERDUE", "SANS_SYNTHESE"));
-        verifier(gringotts, List.of("TROUVE", "ABSENT", "SANS_FICHIER"));
+        verifier(statut, List.of("PERDUE", "DANS_SYNTHESE", "SANS_SYNTHESE", "TOUT"));
+        verifier(gringotts, List.of("TROUVE", "ABSENT", "SANS_FICHIER", "NON_TROUVE"));
         verifier(montant, List.of("AVEC", "ZERO"));
         if (statut == null) statut = "PERDUE";
     }
@@ -41,8 +41,12 @@ public record FiltreInterventions(String q, String type, String statut, String p
             p.put("type", type);
         }
         if (gringotts != null) {
-            w.append(" and gringotts = :gringotts");
-            p.put("gringotts", gringotts);
+            if ("NON_TROUVE".equals(gringotts)) {
+                w.append(" and gringotts <> 'TROUVE'");
+            } else {
+                w.append(" and gringotts = :gringotts");
+                p.put("gringotts", gringotts);
+            }
         }
         if ("AVEC".equals(montant)) w.append(" and not (").append(A_ZERO).append(")");
         if ("ZERO".equals(montant)) w.append(" and ").append(A_ZERO);
@@ -50,11 +54,14 @@ public record FiltreInterventions(String q, String type, String statut, String p
         return new Where(w.toString(), p);
     }
 
-    /** La liste ajoute le statut et le mois choisi. */
+    /** La liste ajoute le statut (sauf en vue TOUT) et le mois choisi. */
     Where liste() {
         Where c = commun();
-        StringBuilder w = new StringBuilder(c.sql).append(" and statut = :statut");
-        c.params.put("statut", statut);
+        StringBuilder w = new StringBuilder(c.sql);
+        if (!"TOUT".equals(statut)) {
+            w.append(" and statut = :statut");
+            c.params.put("statut", statut);
+        }
         if (periode != null) {
             w.append(" and periode = :periode");
             c.params.put("periode", periode);

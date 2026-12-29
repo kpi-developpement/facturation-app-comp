@@ -112,6 +112,21 @@ describe.skipIf(!JEU)("écrans", { timeout: 60_000 }, () => {
     garder("sans-synthese", c);
   });
 
+  test("le triage analytique distingue RAS (Synthèse), Gringotts et Ni Synthèse ni Gringotts", async () => {
+    const ras = interventions().filter(([, i]) => i[0] === "DANS_SYNTHESE").length;
+    const introuvables = interventions().filter(([, i]) => i[0] === "PERDUE" && i[3] !== "TROUVE").length;
+
+    ouvrir("/?statut=DANS_SYNTHESE", Perdues);
+    await attendre(() => expect(document.querySelector(".compte")!.textContent).toContain(`RAS — Payées dans la Synthèse : ${nombre(ras)} interventions`));
+    expect(screen.getAllByText("RAS · Synthèse").length).toBeGreaterThan(0);
+    cleanup();
+
+    ouvrir("/?gringotts=NON_TROUVE", Perdues);
+    await attendre(() =>
+      expect(document.querySelector(".compte")!.textContent).toContain(`Perdues — Ni Synthèse, ni Gringotts : ${nombre(introuvables)} interventions`),
+    );
+  });
+
   test("le croisement montre les anomalies plantées", async () => {
     const c = ouvrir("/croisement", Croisement);
     const ligne = (await screen.findByRole("link", { name: "Manquants" })).closest("tr")!;

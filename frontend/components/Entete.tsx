@@ -4,7 +4,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ecrireRecherche, lireRecherche } from "@/lib/recherche";
 
-const LIENS = [["/", "Interventions perdues"], ["/croisement", "Croisement"], ["/eps", "EPS"], ["/fichiers", "Fichiers"], ["/injecter", "Injecter un dossier"]] as const;
+const LIENS = [
+  ["/", "Technow × Synthèse"],
+  ["/croisement", "Croisement 3 sources"],
+  ["/eps", "Explorateur EPS"],
+  ["/fichiers", "Fichiers"],
+  ["/injecter", "Injecter un dossier"],
+] as const;
 
 export function Entete() {
   const chemin = usePathname();
@@ -19,7 +25,10 @@ export function Entete() {
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
       const cible = e.target as HTMLElement;
-      if (e.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(cible.tagName)) { e.preventDefault(); champ.current?.focus(); }
+      if (e.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(cible.tagName)) {
+        e.preventDefault();
+        champ.current?.focus();
+      }
     };
     window.addEventListener("keydown", touche);
     return () => window.removeEventListener("keydown", touche);
@@ -46,18 +55,41 @@ export function Entete() {
   return (
     <header className="entete">
       <Link href="/" className="marque" aria-label="Croisement des factures, accueil">
-        <svg width="30" height="18" viewBox="0 0 30 18" aria-hidden="true" fill="none" strokeWidth="3" strokeLinecap="round">
-          <path d="M2 3h26" stroke="var(--kyntus)" /><path d="M2 9h8M20 9h8" stroke="var(--gringotts)" /><path d="M2 15h26" stroke="var(--synthese)" />
-        </svg>
+        <span className="marque-icone" aria-hidden="true">
+          <svg width="24" height="16" viewBox="0 0 30 18" fill="none" strokeWidth="3" strokeLinecap="round">
+            <path d="M2 3h26" stroke="#ffffff" />
+            <path d="M2 9h10M19 9h9" stroke="#8cc0ff" />
+            <path d="M2 15h26" stroke="#4be3b5" />
+          </svg>
+        </span>
+        <span className="marque-texte">
+          <strong>Facturation EPS</strong>
+          <small>Technow · Synthèse · Gringotts</small>
+        </span>
       </Link>
       <nav aria-label="Pages">
-        {LIENS.map(([href, nom]) => <Link key={href} href={href} aria-current={chemin === href ? "page" : undefined}>{nom}</Link>)}
+        {LIENS.map(([href, nom]) => (
+          <Link key={href} href={href} aria-current={chemin === href ? "page" : undefined}>
+            {nom}
+          </Link>
+        ))}
       </nav>
       <form role="search" onSubmit={chercher} className="recherche">
         <label htmlFor="q" className="cache">Chercher un EPS</label>
-        <input ref={champ} id="q" type="search" value={texte} onChange={(e) => setTexte(e.target.value)} onPaste={coller} autoComplete="off"
-          placeholder="Numéro EPS, ou une liste collée depuis Excel" />
-        <button type="submit">Chercher</button>
+        <div className="recherche-champ">
+          <input
+            ref={champ}
+            id="q"
+            type="search"
+            value={texte}
+            onChange={(e) => setTexte(e.target.value)}
+            onPaste={coller}
+            autoComplete="off"
+            placeholder="Chercher un EPS ou coller depuis Excel…"
+          />
+          <kbd aria-hidden="true">/</kbd>
+        </div>
+        <button type="submit" className="bouton-recherche">Chercher</button>
       </form>
     </header>
   );
